@@ -7,7 +7,7 @@ import {
   inviteCodeExpiryFrom,
 } from "./repository";
 import { Group, LogEntry, Member, PresenceStatus } from "./types";
-import { archiveTabName, archiveTabsToDelete, isArchiveTabName, RotateLogsResult, sortLogRows } from "./logRotation";
+import { archiveTabName, archiveTabsToDelete, isArchiveTabName, isWithinKeepDays, RotateLogsResult, sortLogRows } from "./logRotation";
 import { NEARBY_LABEL_DEFAULT } from "./validation";
 
 const GROUPS_SHEET = "Groups";
@@ -212,7 +212,7 @@ export class SheetsRepository implements Repository {
     return entries.reverse().slice(0, options.limit);
   }
 
-  async getMemberHistory(memberId: string, limit: number): Promise<LogEntry[]> {
+  async getMemberHistory(memberId: string, limit: number, now: Date = new Date()): Promise<LogEntry[]> {
     // 「Logs」と、保存済みの「log_YYYYMMDD」をまとめて1回で読む
     let titles: string[];
     try {
@@ -235,6 +235,8 @@ export class SheetsRepository implements Repository {
       for (const r of ((range.values as string[][]) ?? []).slice(1)) {
         // 各シートの1行目は見出し
         if (!r[0] || r[2] !== memberId) continue;
+        // 端末があとからまとめて送った古いログが、新しい日のシートに混ざるため、記録時刻でも7日を判定する
+        if (!isWithinKeepDays(r[0], now)) continue;
         entries.push({
           at: r[0],
           receivedAt: r[1] ?? "",
@@ -258,7 +260,10 @@ export class SheetsRepository implements Repository {
       return { tab, saved: 0, clearedRows: 0, deletedTabs: [], dryRun };
     }
     const body = rows.slice(1); // 1行目は見出し
-    const sorted = sortLogRows(body);
+    const allSorted = sortLogRows(body);
+    // 記録時刻が7日より前のログ(端末があとからまとめて送ったもの)は、保存せずに捨てる
+    const sorted = allSorted.filter((r) => isWithinKeepDays(r[0], now));
+    const droppedOld = allSorted.length - sorted.length;
 
     const meta = await this.sheetsApi.spreadsheets.get({
       spreadsheetId: this.spreadsheetId,
@@ -269,7 +274,7 @@ export class SheetsRepository implements Repository {
       sheetList.map((p) => p?.title ?? ""),
       now
     );
-    if (dryRun) return { tab, saved: sorted.length, clearedRows: 0, deletedTabs, dryRun };
+    if (dryRun) return { tab, saved: sorted.length, clearedRows: 0, deletedTabs, droppedOld, dryRun };
 
     // 1. 保存先のシートが無ければ、見出しつきで作る(同じ日の再実行では、既存のシートに追記する)
     if (!sheetList.some((p) => p?.title === tab)) {
@@ -323,7 +328,7 @@ export class SheetsRepository implements Repository {
         requestBody: { requests: deleteRequests },
       });
     }
-    return { tab, saved: sorted.length, clearedRows: body.length, deletedTabs, dryRun };
+    return { tab, saved: sorted.length, clearedRows: body.length, deletedTabs, droppedOld, dryRun };
   }
 
   private rowToGroup(row: string[]): Group {

@@ -88,9 +88,9 @@ export interface Repository {
 
   /**
    * 指定メンバーのログを、現在の「Logs」と、ローテートで保存した「log_YYYYMMDD」(直近7日分)の両方から集め、
-   * 新しい順に返す(F28)。
+   * 新しい順に返す(F28)。記録時刻が7日より前(日本時間で、今日を含む7日の外)のログは返さない。
    */
-  getMemberHistory(memberId: string, limit: number): Promise<LogEntry[]>;
+  getMemberHistory(memberId: string, limit: number, now?: Date): Promise<LogEntry[]>;
 
   /**
    * ログのローテート保存。「Logs」のログを、実行日(日本時間)の保存先「log_YYYYMMDD」へ移して「Logs」を空にし、

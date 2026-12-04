@@ -422,7 +422,7 @@ export function createApp(
         throw new AppError("FORBIDDEN", "ログを閲覧する権限がありません");
       }
       const limit = Math.min(Math.max(Number(req.query.limit) || 1000, 1), 3000);
-      const history = await repository.getMemberHistory(memberId, limit);
+      const history = await repository.getMemberHistory(memberId, limit, new Date());
       res.status(200).json({
         logs: history.map((l) => ({ at: l.at, origin: l.origin, event: l.event, detail: l.detail })),
       });

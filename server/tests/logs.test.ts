@@ -165,6 +165,22 @@ describe("接続状況ログ", () => {
       expect(repository.logArchives.size).toBe(0);
     });
 
+    it("記録時刻が7日より前のログは、保存せずに捨てる(端末があとからまとめて送った古いログ)", async () => {
+      const repository = new MemoryRepository();
+      const now = new Date("2026-12-03T15:00:00.000Z"); // 日本時間 2026/12/4 0:00。残すのは 11/28 0:00(日本時間)以降
+      const entry = (at: string, event: string) => ({ at, receivedAt: at, memberId: "m1", deviceId: "d", origin: "client" as const, event, detail: "{}" });
+      await repository.addLogs([
+        entry("2026-11-19T13:47:00.000Z", "too-old"),
+        entry("2026-11-27T14:59:59.000Z", "just-before"), // 日本時間 11/27 23:59:59 → 範囲の外
+        entry("2026-11-27T15:00:00.000Z", "just-in"), // 日本時間 11/28 0:00 → 範囲の中
+        entry("2026-12-03T10:00:00.000Z", "recent"),
+      ]);
+      const result = await repository.rotateLogs(now, false);
+      expect(result).toMatchObject({ tab: "log_20261204", saved: 2, clearedRows: 4, droppedOld: 2 });
+      expect(repository.logArchives.get("log_20261204")?.map((l) => l.event)).toEqual(["just-in", "recent"]);
+      expect(await repository.getLogs({ limit: 10 })).toEqual([]); // Logsは空になる
+    });
+
     it("実行日から7日より前の保存シートだけを削除し、直近7日分を残す(11/22の実行で、11/15を削除)", async () => {
       const repository = new MemoryRepository();
       for (const d of ["20261115", "20261116", "20261121"]) repository.logArchives.set(`log_${d}`, []);
@@ -194,13 +210,27 @@ describe("接続状況ログ", () => {
     it("管理者は、メンバーの現在のログと保存済み(ローテート後)のログを新しい順に見られる。端末IDは返さない", async () => {
       const { app, repository, kidId } = await setupGroup();
       const entry = (at: string, event: string, memberId = kidId) => ({ at, receivedAt: at, memberId, deviceId: "dev-kid", origin: "server" as const, event, detail: "{}" });
-      repository.logArchives.set("log_20261120", [entry("2026-11-19T01:00:00.000Z", "old")]);
-      await repository.addLogs([entry("2026-11-21T01:00:00.000Z", "new"), entry("2026-11-21T02:00:00.000Z", "other-member", "someone-else")]);
+      // 現在時刻から数日前(7日の内側)の日時にする
+      const daysAgo = (d: number) => new Date(Date.now() - d * 24 * 60 * 60 * 1000).toISOString();
+      const oldAt = daysAgo(3);
+      const newAt = daysAgo(1);
+      repository.logArchives.set("log_20261120", [entry(oldAt, "old")]);
+      await repository.addLogs([entry(newAt, "new"), entry(daysAgo(0.5), "other-member", "someone-else")]);
       const res = await get(app, kidId, "dev-admin");
       expect(res.status).toBe(200);
       expect(res.body.logs.map((l: { event: string }) => l.event)).toEqual(["new", "old"]);
       expect(JSON.stringify(res.body)).not.toContain("dev-kid");
-      expect(res.body.logs[0]).toEqual({ at: "2026-11-21T01:00:00.000Z", origin: "server", event: "new", detail: "{}" });
+      expect(res.body.logs[0]).toEqual({ at: newAt, origin: "server", event: "new", detail: "{}" });
+    });
+
+    it("記録時刻が7日より前のログは、新しい日のシートに入っていても表示しない(端末があとからまとめて送った古いログ)", async () => {
+      const { app, repository, kidId } = await setupGroup();
+      const entry = (at: string, event: string) => ({ at, receivedAt: at, memberId: kidId, deviceId: "dev-kid", origin: "client" as const, event, detail: "{}" });
+      const daysAgo = (d: number) => new Date(Date.now() - d * 24 * 60 * 60 * 1000).toISOString();
+      repository.logArchives.set("log_20261204", [entry(daysAgo(10), "ten-days-old"), entry(daysAgo(2), "two-days-old")]);
+      await repository.addLogs([entry(daysAgo(8), "eight-days-old"), entry(daysAgo(0.1), "now")]);
+      const res = await get(app, kidId, "dev-admin");
+      expect(res.body.logs.map((l: { event: string }) => l.event)).toEqual(["now", "two-days-old"]);
     });
 
     it("管理者は自分のログも見られる", async () => {

@@ -7,7 +7,7 @@ import {
   inviteCodeExpiryFrom,
 } from "./repository";
 import { Group, LogEntry, Member, PresenceStatus } from "./types";
-import { archiveTabName, archiveTabsToDelete, RotateLogsResult } from "./logRotation";
+import { archiveTabName, archiveTabsToDelete, isWithinKeepDays, RotateLogsResult } from "./logRotation";
 import { NEARBY_LABEL_DEFAULT } from "./validation";
 
 /**
@@ -324,10 +324,10 @@ export class MemoryRepository implements Repository {
     return [...filtered].reverse().slice(0, options.limit);
   }
 
-  async getMemberHistory(memberId: string, limit: number): Promise<LogEntry[]> {
+  async getMemberHistory(memberId: string, limit: number, now: Date = new Date()): Promise<LogEntry[]> {
     const all = [...this.logArchives.values()].flat().concat(this.logs);
     return all
-      .filter((l) => l.memberId === memberId)
+      .filter((l) => l.memberId === memberId && isWithinKeepDays(l.at, now))
       .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
       .slice(0, limit);
   }
@@ -337,13 +337,16 @@ export class MemoryRepository implements Repository {
 
   async rotateLogs(now: Date, dryRun: boolean): Promise<RotateLogsResult> {
     const tab = archiveTabName(now);
-    const sorted = [...this.logs].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    const all = [...this.logs].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    // 記録時刻が7日より前のログ(端末があとからまとめて送ったもの)は、保存せずに捨てる
+    const sorted = all.filter((l) => isWithinKeepDays(l.at, now));
+    const droppedOld = all.length - sorted.length;
     const deletedTabs = archiveTabsToDelete([...this.logArchives.keys()], now);
-    if (dryRun) return { tab, saved: sorted.length, clearedRows: 0, deletedTabs, dryRun };
+    if (dryRun) return { tab, saved: sorted.length, clearedRows: 0, deletedTabs, droppedOld, dryRun };
     this.logArchives.set(tab, [...(this.logArchives.get(tab) ?? []), ...sorted]);
     this.logs = [];
     for (const name of deletedTabs) this.logArchives.delete(name);
-    return { tab, saved: sorted.length, clearedRows: sorted.length, deletedTabs, dryRun };
+    return { tab, saved: sorted.length, clearedRows: all.length, deletedTabs, droppedOld, dryRun };
   }
 
   private issueUniqueInviteCode(): string {

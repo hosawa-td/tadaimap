@@ -9,6 +9,21 @@ export const LOG_KEEP_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const ARCHIVE_TAB_PATTERN = /^log_(\d{8})$/;
 
+/**
+ * 残す期間の始まり(日本時間の0:00)をミリ秒で返す。今日を含む keepDays 日分のうち、いちばん古い日の0:00。
+ * 端末が貯めていたログを、あとからまとめて送ると、記録時刻が古いままのログが新しい日のシートに入る。
+ * シートの日付だけでは、7日より前の記録が残ってしまうため、記録時刻でも7日を判定する。
+ */
+export function logKeepSinceMs(now: Date, keepDays: number = LOG_KEEP_DAYS): number {
+  return ymdToUtcMs(jstYmd(now)) - (keepDays - 1) * DAY_MS - 9 * 60 * 60 * 1000;
+}
+
+/** 記録時刻(ISO文字列)が、残す期間の中かどうか。読めない時刻は、残す側(true)にする。 */
+export function isWithinKeepDays(at: string, now: Date, keepDays: number = LOG_KEEP_DAYS): boolean {
+  const ms = Date.parse(at);
+  return !Number.isFinite(ms) || ms >= logKeepSinceMs(now, keepDays);
+}
+
 export interface RotateLogsResult {
   /** 保存先のシート名(例: log_20261122) */
   tab: string;
@@ -16,6 +31,8 @@ export interface RotateLogsResult {
   saved: number;
   /** Logsシートから消した行数(確認のみの場合は0) */
   clearedRows: number;
+  /** 記録時刻が7日より前で、保存せずに捨てたログの件数(端末が、あとからまとめて送った古いログ) */
+  droppedOld?: number;
   /** 削除した(確認のみの場合は、削除する予定の)古い保存シート名 */
   deletedTabs: string[];
   dryRun: boolean;
