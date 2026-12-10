@@ -59,13 +59,39 @@ describe("テスト用メンバーの非表示(管理者とテスト用メンバ
     expect(res.body.members).toHaveLength(3);
   });
 
-  it("テスト用メンバーの状態変更は、誰にも通知されない", async () => {
+  it("テスト用メンバーの状態変更は、管理者にだけ通知される(他のメンバーには通知されない)", async () => {
     const { app, push, testId } = await setup();
     const res = await request(app)
       .patch(`/members/${testId}/status`)
       .set("x-device-id", "dev-test")
       .send({ status: "away", source: "manual" });
     expect(res.status).toBe(200);
+    // 最初にグループを作った「パパ」が管理者。「かい」(普通のメンバー)には届かない
+    expect(push.sent.map((m) => m.to)).toEqual(["ExponentPushToken[papa]"]);
+  });
+
+  it("管理者の通知がオフなら、テスト用メンバーの状態変更は、誰にも通知されない", async () => {
+    const { app, push, testId, papaId } = await setup();
+    await request(app).patch(`/members/${papaId}/notify`).set("x-device-id", "dev-papa").send({ notifyEnabled: false });
+    await request(app)
+      .patch(`/members/${testId}/status`)
+      .set("x-device-id", "dev-test")
+      .send({ status: "away", source: "manual" });
+    expect(push.sent).toHaveLength(0);
+  });
+
+  it("管理者がテスト用メンバー自身のときは、他のメンバーには通知されない", async () => {
+    const repository = new MemoryRepository();
+    const push = new FakePushSender();
+    const app = createApp(repository, push);
+    const created = await request(app).post("/groups").send({ deviceId: "dev-t", name: "Test" });
+    const code = created.body.inviteCode as string;
+    const kai = await request(app).post("/groups/join").send({ deviceId: "dev-kai", inviteCode: code, name: "かい" });
+    await repository.updatePushToken(kai.body.memberId, "dev-kai", "ExponentPushToken[kai]");
+    await request(app)
+      .patch(`/members/${created.body.memberId}/status`)
+      .set("x-device-id", "dev-t")
+      .send({ status: "away", source: "manual" });
     expect(push.sent).toHaveLength(0);
   });
 

@@ -641,12 +641,6 @@ async function notifyGroupOfStatusChange(
   webPushSender: WebPushSender,
   member: Member
 ): Promise<void> {
-  // テスト用のメンバーの状態変更は、誰にも通知しない(一覧にも出さないため)
-  if (isTestMemberName(member.name)) {
-    // eslint-disable-next-line no-console
-    console.log("[notify] テスト用メンバーの状態変更のため、通知しません");
-    return;
-  }
   // 読み込みを同時に行い、通知を出すまでの待ち時間を短くする
   const [group, groupMembers] = await Promise.all([
     repository.getGroup(member.groupId),
@@ -660,7 +654,11 @@ async function notifyGroupOfStatusChange(
       : member.status === "nearby"
       ? `${label}が${nearbyLabel}に移動しました`
       : `${label}が外出しました`;
-  const targets = groupMembers.filter((m) => m.memberId !== member.memberId && m.notifyEnabled);
+  // テスト用のメンバーの状態変更は、一覧にも出さないため、管理者にだけ通知する(管理者はテスト用メンバーを一覧で見られる)
+  const isTest = isTestMemberName(member.name);
+  const targets = groupMembers.filter(
+    (m) => m.memberId !== member.memberId && m.notifyEnabled && (!isTest || isEffectiveAdmin(m, groupMembers))
+  );
   const nativeTargets = targets.filter((m) => m.pushToken);
   // アプリ(ネイティブ)の通知を受け取れる人にはWeb通知を送らない。
   // 両方送ると、Web通知をタップしたときにアプリではなくWeb版が開いてしまうため。
@@ -668,7 +666,7 @@ async function notifyGroupOfStatusChange(
   // 通知の送り先の内訳を記録する(個人情報・通知先の値は出さない)
   // eslint-disable-next-line no-console
   console.log(
-    `[notify] 状態変更の通知: 同じグループ${groupMembers.length}人 / 通知オン${targets.length}人 / アプリ宛て${nativeTargets.length}人(FCM ${nativeTargets.filter((m) => isFcmToken(m.pushToken as string)).length}・Expo ${nativeTargets.filter((m) => !isFcmToken(m.pushToken as string)).length}) / Web宛て${webTargets.length}人`
+    `[notify] 状態変更の通知${isTest ? "(テスト用メンバー: 管理者のみ)" : ""}: 同じグループ${groupMembers.length}人 / 通知オン${targets.length}人 / アプリ宛て${nativeTargets.length}人(FCM ${nativeTargets.filter((m) => isFcmToken(m.pushToken as string)).length}・Expo ${nativeTargets.filter((m) => !isFcmToken(m.pushToken as string)).length}) / Web宛て${webTargets.length}人`
   );
   await Promise.all([
     pushSender.send(
