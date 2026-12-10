@@ -102,12 +102,12 @@ describe("接続状況ログ", () => {
       expect(res2.body.ignored).not.toBe("nearby_recheck");
     });
 
-    it("帰宅の直後に届いた自動の「外出」は無視し、帰宅状態を保つ", async () => {
+    it("帰宅の直後に届いた自動の「外出」も、そのまま反映する(以前の90秒ガードは廃止)", async () => {
       const { app, repository, memberId } = await setup();
       await send(app, memberId, "home");
       const res = await send(app, memberId, "away");
-      expect(res.body.ignored).toBe("flip_flop");
-      expect((await repository.getMemberById(memberId))?.status).toBe("home");
+      expect(res.body.ignored).toBeUndefined();
+      expect((await repository.getMemberById(memberId))?.status).toBe("away");
     });
 
     it("手動の「外出」は直後でも必ず反映する", async () => {

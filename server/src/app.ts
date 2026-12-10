@@ -8,8 +8,9 @@ import { AppError } from "./errors";
 import { isEffectiveAdmin, Repository } from "./repository";
 import { isTestMemberName } from "./testMember";
 import { MemoryRepository } from "./repository.memory";
-import { SheetsRepository } from "./repository.sheets";
+import { SheetsRepository, normalizePrivateKey } from "./repository.sheets";
 import { PushSender, ExpoPushSender } from "./push";
+import { FcmPushSender, RoutingPushSender, googleAccessTokenProvider } from "./fcm";
 import { WebPushSender, NoopWebPushSender, VapidWebPushSender, WebPushSubscription } from "./webpush";
 import { LogEntry, Member, MemberView, PresenceStatus } from "./types";
 import {
@@ -30,8 +31,6 @@ const MAX_LOG_ENTRIES_PER_REQUEST = 200;
 
 /** 直前の自動更新と同じ状態が、この秒数以内に再送されたら重複として無視する(端末側の二重送信対策) */
 const AUTO_DUPLICATE_WINDOW_MS = 5_000;
-/** 直前の状態変更からこの秒数以内に届いた自動の「外出」は、Wi-Fiのゆれによる誤判定として無視する */
-const AUTO_AWAY_AFTER_CHANGE_GUARD_MS = 90_000;
 
 /** メンバーごとの、直近に受け付けた自動更新(サーバー再起動で消えてよい、重複排除用の一時記憶) */
 const recentAutoStatus = new Map<string, { status: PresenceStatus; atMs: number }>();
@@ -41,8 +40,8 @@ const recentAutoStatus = new Map<string, { status: PresenceStatus; atMs: number 
  * - same_status: すでに同じ状態。変更ではないので通知・時刻更新をしない
  * - duplicate: 直前に同じ自動更新を受け付けたばかり(同時二重送信)
  * - nearby_recheck: 施設内(別の部屋のWi-Fi)の間に届いた、Wi-Fiの再確認(wifi_recheck_…)による「外出」
- * - flip_flop: 帰宅などの直後に届いた「外出」。家の中でWi-Fiが一瞬切れただけの可能性が高い
- *   ※「帰宅(home)」は無視しない。誤判定で外出になっても、再接続で必ず戻せるようにするため
+ * ※以前あった flip_flop(直前の変更から90秒以内の「外出」を無視)は、iPhoneの外出判断をWi-Fi切断から
+ *   位置の「出発」に変えてチャタリングがなくなったため、廃止した(過去のログには残っている)
  */
 function decideIgnoreAutoStatus(
   memberId: string,
@@ -50,7 +49,7 @@ function decideIgnoreAutoStatus(
   before: Member,
   nowMs: number,
   trigger?: string
-): "same_status" | "duplicate" | "flip_flop" | "nearby_recheck" | null {
+): "same_status" | "duplicate" | "nearby_recheck" | null {
   const recent = recentAutoStatus.get(memberId);
   if (recent && recent.status === next && nowMs - recent.atMs < AUTO_DUPLICATE_WINDOW_MS) {
     return "duplicate";
@@ -70,12 +69,6 @@ function decideIgnoreAutoStatus(
     trigger.startsWith("wifi_recheck")
   ) {
     return "nearby_recheck";
-  }
-  if (next === "away" && before.status !== "away" && !before.statusSetByAdmin) {
-    const lastChangeMs = Date.parse(before.statusUpdatedAt);
-    if (Number.isFinite(lastChangeMs) && nowMs - lastChangeMs < AUTO_AWAY_AFTER_CHANGE_GUARD_MS) {
-      return "flip_flop";
-    }
   }
   return null;
 }
@@ -694,6 +687,25 @@ function buildProductionRepository(): Repository {
   return new MemoryRepository();
 }
 
+/**
+ * ネイティブアプリ向けの通知の送り先。旧アプリ(Expo Push)は常に有効。
+ * タダイマップ2(FCM)は、Firebaseの鍵(.env)が設定されているときだけ有効にする。
+ */
+function buildProductionPushSender(): PushSender {
+  const expo = new ExpoPushSender();
+  const { FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, FIREBASE_PRIVATE_KEY } = process.env;
+  if (FIREBASE_PROJECT_ID && FIREBASE_CLIENT_EMAIL && FIREBASE_PRIVATE_KEY) {
+    const privateKey = normalizePrivateKey(FIREBASE_PRIVATE_KEY);
+    const fcm = new FcmPushSender(FIREBASE_PROJECT_ID, {
+      getAccessToken: googleAccessTokenProvider({ projectId: FIREBASE_PROJECT_ID, clientEmail: FIREBASE_CLIENT_EMAIL, privateKey }),
+    });
+    return new RoutingPushSender(expo, fcm);
+  }
+  // eslint-disable-next-line no-console
+  console.warn("[起動] Firebaseの鍵(.env)が見つからないため、タダイマップ2(FCM)へのプッシュ通知は送信されません。");
+  return expo;
+}
+
 function buildProductionWebPushSender(): WebPushSender {
   const { VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT } = process.env;
   if (VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY && VAPID_SUBJECT) {
@@ -711,4 +723,4 @@ function buildProductionWebPushSender(): WebPushSender {
  * ローカル開発でサーバーを起動する場合は index.ts (app.listen) を使う。
  * テストは名前付きエクスポートの createApp() を使い、依存関係を差し替える。
  */
-export default createApp(buildProductionRepository(), new ExpoPushSender(), buildProductionWebPushSender());
+export default createApp(buildProductionRepository(), buildProductionPushSender(), buildProductionWebPushSender());
