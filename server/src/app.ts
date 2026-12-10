@@ -8,9 +8,8 @@ import { AppError } from "./errors";
 import { isEffectiveAdmin, Repository } from "./repository";
 import { isTestMemberName } from "./testMember";
 import { MemoryRepository } from "./repository.memory";
-import { SheetsRepository, normalizePrivateKey } from "./repository.sheets";
+import { SheetsRepository } from "./repository.sheets";
 import { PushSender, ExpoPushSender } from "./push";
-import { FcmPushSender, RoutingPushSender, googleAccessTokenProvider } from "./fcm";
 import { WebPushSender, NoopWebPushSender, VapidWebPushSender, WebPushSubscription } from "./webpush";
 import { LogEntry, Member, MemberView, PresenceStatus } from "./types";
 import {
@@ -687,25 +686,6 @@ function buildProductionRepository(): Repository {
   return new MemoryRepository();
 }
 
-/**
- * ネイティブアプリ向けの通知の送り先。旧アプリ(Expo Push)は常に有効。
- * タダイマップ2(FCM)は、Firebaseの鍵(.env)が設定されているときだけ有効にする。
- */
-function buildProductionPushSender(): PushSender {
-  const expo = new ExpoPushSender();
-  const { FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, FIREBASE_PRIVATE_KEY } = process.env;
-  if (FIREBASE_PROJECT_ID && FIREBASE_CLIENT_EMAIL && FIREBASE_PRIVATE_KEY) {
-    const privateKey = normalizePrivateKey(FIREBASE_PRIVATE_KEY);
-    const fcm = new FcmPushSender(FIREBASE_PROJECT_ID, {
-      getAccessToken: googleAccessTokenProvider({ projectId: FIREBASE_PROJECT_ID, clientEmail: FIREBASE_CLIENT_EMAIL, privateKey }),
-    });
-    return new RoutingPushSender(expo, fcm);
-  }
-  // eslint-disable-next-line no-console
-  console.warn("[起動] Firebaseの鍵(.env)が見つからないため、タダイマップ2(FCM)へのプッシュ通知は送信されません。");
-  return expo;
-}
-
 function buildProductionWebPushSender(): WebPushSender {
   const { VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT } = process.env;
   if (VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY && VAPID_SUBJECT) {
@@ -723,4 +703,4 @@ function buildProductionWebPushSender(): WebPushSender {
  * ローカル開発でサーバーを起動する場合は index.ts (app.listen) を使う。
  * テストは名前付きエクスポートの createApp() を使い、依存関係を差し替える。
  */
-export default createApp(buildProductionRepository(), buildProductionPushSender(), buildProductionWebPushSender());
+export default createApp(buildProductionRepository(), new ExpoPushSender(), buildProductionWebPushSender());
