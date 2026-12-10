@@ -695,12 +695,12 @@ async function notifyGroupOfStatusChange(
   );
   await Promise.all([
     pushSender.send(
-      nativeTargets.map((m) => ({ to: m.pushToken as string, title: "タダイマップ", body }))
+      nativeTargets.map((m) => ({ to: m.pushToken as string, title: "ただいマップ", body }))
     ),
     webPushSender.send(
       webTargets.map((m) => ({
         subscription: JSON.parse(m.webPushSubscription as string) as WebPushSubscription,
-        title: "タダイマップ",
+        title: "ただいマップ",
         body,
       }))
     ),

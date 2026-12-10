@@ -102,6 +102,8 @@ describe("テスト用メンバーの非表示(管理者とテスト用メンバ
       .set("x-device-id", "dev-kai")
       .send({ status: "away", source: "manual" });
     expect(push.sent.map((m) => m.to).sort()).toEqual(["ExponentPushToken[papa]", "ExponentPushToken[test]"]);
+    // 通知の見出しは、アプリ名と同じ「ただいマップ」
+    expect(push.sent.every((m) => m.title === "ただいマップ")).toBe(true);
   });
 });
 
