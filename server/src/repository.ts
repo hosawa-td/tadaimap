@@ -56,6 +56,9 @@ export interface Repository {
     notifyEnabled: boolean
   ): Promise<Member>;
 
+  /** 管理者の設定: テスト用メンバーを一覧に表示し、その状態変更の通知を受け取るか。 */
+  updateShowTestMembers(memberId: string, deviceId: string, showTestMembers: boolean): Promise<Member>;
+
   updatePushToken(
     memberId: string,
     deviceId: string,

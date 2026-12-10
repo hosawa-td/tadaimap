@@ -104,3 +104,64 @@ describe("テスト用メンバーの非表示(管理者とテスト用メンバ
     expect(push.sent.map((m) => m.to).sort()).toEqual(["ExponentPushToken[papa]", "ExponentPushToken[test]"]);
   });
 });
+
+describe("管理者の「テスト用メンバーを表示」設定(オフなら、一覧にも通知にも出さない)", () => {
+  const setShow = (app: ReturnType<typeof createApp>, memberId: string, deviceId: string, showTestMembers: boolean) =>
+    request(app).patch(`/members/${memberId}/show-test-members`).set("x-device-id", deviceId).send({ showTestMembers });
+
+  it("初期値はオン。本人の行の showTestMembers で、設定値を返す", async () => {
+    const { app, groupId, papaId } = await setup();
+    const res = await request(app).get(`/groups/${groupId}/members`).set("x-device-id", "dev-papa");
+    const me = res.body.members.find((m: { memberId: string }) => m.memberId === papaId);
+    expect(me.showTestMembers).toBe(true);
+  });
+
+  it("オフにすると、管理者の一覧からテスト用メンバーが消え、設定値はfalseで返る(他の行はtrue)", async () => {
+    const { app, groupId, papaId } = await setup();
+    expect((await setShow(app, papaId, "dev-papa", false)).status).toBe(200);
+    const res = await request(app).get(`/groups/${groupId}/members`).set("x-device-id", "dev-papa");
+    const names = res.body.members.map((m: { nameOrAnonymous: string }) => m.nameOrAnonymous);
+    expect(names).not.toContain("Test");
+    expect(res.body.members).toHaveLength(2);
+    expect(res.body.members.find((m: { memberId: string }) => m.memberId === papaId).showTestMembers).toBe(false);
+    expect(res.body.members.filter((m: { memberId: string }) => m.memberId !== papaId).every((m: { showTestMembers: boolean }) => m.showTestMembers)).toBe(true);
+  });
+
+  it("オフのとき、テスト用メンバーの状態変更の通知も、管理者には送らない", async () => {
+    const { app, push, papaId, testId } = await setup();
+    await setShow(app, papaId, "dev-papa", false);
+    await request(app).patch(`/members/${testId}/status`).set("x-device-id", "dev-test").send({ status: "away", source: "manual" });
+    expect(push.sent).toHaveLength(0);
+  });
+
+  it("オフでも、普通のメンバーの状態変更の通知は、これまでどおり届く", async () => {
+    const { app, push, papaId, kaiId } = await setup();
+    await setShow(app, papaId, "dev-papa", false);
+    await request(app).patch(`/members/${kaiId}/status`).set("x-device-id", "dev-kai").send({ status: "away", source: "manual" });
+    expect(push.sent.map((m) => m.to).sort()).toEqual(["ExponentPushToken[papa]", "ExponentPushToken[test]"]);
+  });
+
+  it("オンに戻すと、表示も通知も元に戻る", async () => {
+    const { app, push, groupId, papaId, testId } = await setup();
+    await setShow(app, papaId, "dev-papa", false);
+    await setShow(app, papaId, "dev-papa", true);
+    const res = await request(app).get(`/groups/${groupId}/members`).set("x-device-id", "dev-papa");
+    expect(res.body.members).toHaveLength(3);
+    await request(app).patch(`/members/${testId}/status`).set("x-device-id", "dev-test").send({ status: "away", source: "manual" });
+    expect(push.sent.map((m) => m.to)).toEqual(["ExponentPushToken[papa]"]);
+  });
+
+  it("テスト用メンバー本人には、この設定は影響しない(全員が見える)", async () => {
+    const { app, groupId, testId } = await setup();
+    await setShow(app, testId, "dev-test", false);
+    const res = await request(app).get(`/groups/${groupId}/members`).set("x-device-id", "dev-test");
+    expect(res.body.members).toHaveLength(3);
+  });
+
+  it("他人の端末からは変更できない。値がboolean以外なら400", async () => {
+    const { app, papaId } = await setup();
+    expect((await setShow(app, papaId, "dev-kai", false)).status).toBeGreaterThanOrEqual(400);
+    const bad = await request(app).patch(`/members/${papaId}/show-test-members`).set("x-device-id", "dev-papa").send({ showTestMembers: "no" });
+    expect(bad.status).toBe(400);
+  });
+});

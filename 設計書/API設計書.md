@@ -76,6 +76,14 @@ APIサーバーが提供するエンドポイント一覧。すべてスプレ�
 - リクエスト：`{ "device_id": string, "notify_enabled": boolean }`
 - レスポンス：`{ "ok": true }`
 
+### 9-2. `PATCH /members/:memberId/show-test-members` — テスト用メンバーの表示・通知の設定（管理者向け）
+
+- リクエスト：ヘッダー`x-device-id`（本人の端末）、ボディ`{ "showTestMembers": boolean }`
+- レスポンス：`{ "ok": true }`
+- 処理：Membersシートの`hide_test_members`（`showTestMembers`の反対）を更新する。値は管理者でない人も保存できるが、効果があるのは管理者だけ（初期値は`showTestMembers=true`＝今までどおり）。
+- `showTestMembers=false`の管理者には、`GET /groups/:groupId/members`でテスト用メンバー（名前が「Test」「Test_」「テスト_」で始まる）を含めず、テスト用メンバーの状態変更の通知も送らない。テスト用メンバー本人には影響しない。
+- `GET /groups/:groupId/members`の各メンバーの`showTestMembers`は、リクエストした本人の行にだけ設定値を返す（他の行は常に`true`）。
+
 ### 10. `PATCH /members/:memberId/push-token` — ネイティブアプリのプッシュ通知トークンの登録
 
 - リクエスト：`{ "device_id": string, "push_token": string }`

@@ -50,6 +50,8 @@ const MEMBERS_COLUMNS = [
   "home_detail",
   // 管理者による状態の強制変更を区別する機能で追加(既存の行との互換性のため末尾に追加)
   "status_set_by_admin",
+  // 管理者がテスト用メンバーの表示・通知をやめる設定で追加(既存の行との互換性のため末尾に追加)
+  "hide_test_members",
 ] as const;
 
 /**
@@ -366,6 +368,7 @@ export class SheetsRepository implements Repository {
       webPushSubscription: row[16] || null,
       homeDetail: row[17] || "",
       statusSetByAdmin: toBool(row[18]),
+      hideTestMembers: toBool(row[19]),
     };
   }
 
@@ -390,6 +393,7 @@ export class SheetsRepository implements Repository {
       m.webPushSubscription ?? "",
       m.homeDetail,
       m.statusSetByAdmin,
+      m.hideTestMembers,
     ];
   }
 
@@ -441,6 +445,7 @@ export class SheetsRepository implements Repository {
       status: "away",
       statusUpdatedAt: now.toISOString(),
       statusSetByAdmin: false,
+      hideTestMembers: false,
       homeDetail: "",
       homeLat: null,
       homeLng: null,
@@ -491,6 +496,7 @@ export class SheetsRepository implements Repository {
       status: "away",
       statusUpdatedAt: now.toISOString(),
       statusSetByAdmin: false,
+      hideTestMembers: false,
       homeDetail: "",
       homeLat: null,
       homeLng: null,
@@ -619,6 +625,13 @@ export class SheetsRepository implements Repository {
     found.group.nearbyLabel = nearbyLabel.trim();
     await this.updateRow(GROUPS_SHEET, found.rowNumber, this.groupToRow(found.group));
     return found.group;
+  }
+
+  async updateShowTestMembers(memberId: string, deviceId: string, showTestMembers: boolean) {
+    const { rowNumber, member } = await this.requireOwnedMemberRow(memberId, deviceId);
+    member.hideTestMembers = !showTestMembers;
+    await this.updateRow(MEMBERS_SHEET, rowNumber, this.memberToRow(member));
+    return member;
   }
 
   async updateNotify(memberId: string, deviceId: string, notifyEnabled: boolean) {

@@ -114,6 +114,7 @@ function toMemberView(
     status: member.status,
     statusUpdatedAt: member.statusUpdatedAt,
     statusSetByAdmin: member.statusSetByAdmin,
+    showTestMembers: !(isMe && member.hideTestMembers),
     nearbyLabel: groupNearbyLabel,
     homeDetail: member.homeDetail,
     isAdmin: isEffectiveAdmin(member, groupMembers),
@@ -201,7 +202,10 @@ export function createApp(
       const members = await repository.getMembersByGroup(groupId);
       // テスト用のメンバー(名前が「Test」「テスト_…」)は、テスト用のメンバー本人と管理者以外には見せない
       const viewer = deviceId ? members.find((m) => m.deviceId === deviceId) : undefined;
-      const canSeeTestMembers = viewer ? isTestMemberName(viewer.name) || isEffectiveAdmin(viewer, members) : false;
+      // 管理者は、設定でテスト用メンバーを非表示にできる(その場合は、通知も受け取らない)
+      const canSeeTestMembers = viewer
+        ? isTestMemberName(viewer.name) || (isEffectiveAdmin(viewer, members) && !viewer.hideTestMembers)
+        : false;
       const visible = canSeeTestMembers ? members : members.filter((m) => !isTestMemberName(m.name));
       res.status(200).json({
         inviteCode: group.inviteCode,
@@ -520,6 +524,24 @@ export function createApp(
     })
   );
 
+  // 管理者の設定: テスト用メンバーを一覧に表示し、その状態変更の通知を受け取るか
+  app.patch(
+    "/members/:memberId/show-test-members",
+    asyncHandler(async (req, res) => {
+      const deviceId = getDeviceId(req);
+      const { memberId } = req.params;
+      const { showTestMembers } = req.body ?? {};
+      if (!isValidDeviceId(deviceId)) {
+        throw new AppError("VALIDATION_ERROR", "device_idは必須です");
+      }
+      if (typeof showTestMembers !== "boolean") {
+        throw new AppError("VALIDATION_ERROR", "showTestMembersはtrue/falseで指定してください");
+      }
+      await repository.updateShowTestMembers(memberId, deviceId, showTestMembers);
+      res.status(200).json({ ok: true });
+    })
+  );
+
   // プッシュ通知トークンの登録(ネイティブアプリ向け)
   app.patch(
     "/members/:memberId/push-token",
@@ -657,7 +679,10 @@ async function notifyGroupOfStatusChange(
   // テスト用のメンバーの状態変更は、一覧にも出さないため、管理者にだけ通知する(管理者はテスト用メンバーを一覧で見られる)
   const isTest = isTestMemberName(member.name);
   const targets = groupMembers.filter(
-    (m) => m.memberId !== member.memberId && m.notifyEnabled && (!isTest || isEffectiveAdmin(m, groupMembers))
+    (m) =>
+      m.memberId !== member.memberId &&
+      m.notifyEnabled &&
+      (!isTest || (isEffectiveAdmin(m, groupMembers) && !m.hideTestMembers))
   );
   const nativeTargets = targets.filter((m) => m.pushToken);
   // アプリ(ネイティブ)の通知を受け取れる人にはWeb通知を送らない。

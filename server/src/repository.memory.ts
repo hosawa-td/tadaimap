@@ -37,6 +37,7 @@ export class MemoryRepository implements Repository {
       status: "away",
       statusUpdatedAt: now.toISOString(),
       statusSetByAdmin: false,
+      hideTestMembers: false,
       homeDetail: "",
       homeLat: null,
       homeLng: null,
@@ -90,6 +91,7 @@ export class MemoryRepository implements Repository {
       status: "away",
       statusUpdatedAt: now.toISOString(),
       statusSetByAdmin: false,
+      hideTestMembers: false,
       homeDetail: "",
       homeLat: null,
       homeLng: null,
@@ -190,6 +192,12 @@ export class MemoryRepository implements Repository {
     }
     group.nearbyLabel = nearbyLabel.trim();
     return group;
+  }
+
+  async updateShowTestMembers(memberId: string, deviceId: string, showTestMembers: boolean): Promise<Member> {
+    const member = this.requireOwnedMember(memberId, deviceId);
+    member.hideTestMembers = !showTestMembers;
+    return member;
   }
 
   async updateNotify(
