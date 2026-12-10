@@ -10,7 +10,7 @@ import { isTestMemberName } from "./testMember";
 import { MemoryRepository } from "./repository.memory";
 import { SheetsRepository, normalizePrivateKey } from "./repository.sheets";
 import { PushSender, ExpoPushSender } from "./push";
-import { FcmPushSender, RoutingPushSender, googleAccessTokenProvider } from "./fcm";
+import { isFcmToken, FcmPushSender, RoutingPushSender, googleAccessTokenProvider } from "./fcm";
 import { WebPushSender, NoopWebPushSender, VapidWebPushSender, WebPushSubscription } from "./webpush";
 import { LogEntry, Member, MemberView, PresenceStatus } from "./types";
 import {
@@ -642,7 +642,11 @@ async function notifyGroupOfStatusChange(
   member: Member
 ): Promise<void> {
   // テスト用のメンバーの状態変更は、誰にも通知しない(一覧にも出さないため)
-  if (isTestMemberName(member.name)) return;
+  if (isTestMemberName(member.name)) {
+    // eslint-disable-next-line no-console
+    console.log("[notify] テスト用メンバーの状態変更のため、通知しません");
+    return;
+  }
   // 読み込みを同時に行い、通知を出すまでの待ち時間を短くする
   const [group, groupMembers] = await Promise.all([
     repository.getGroup(member.groupId),
@@ -661,6 +665,11 @@ async function notifyGroupOfStatusChange(
   // アプリ(ネイティブ)の通知を受け取れる人にはWeb通知を送らない。
   // 両方送ると、Web通知をタップしたときにアプリではなくWeb版が開いてしまうため。
   const webTargets = targets.filter((m) => m.webPushSubscription && !m.pushToken);
+  // 通知の送り先の内訳を記録する(個人情報・通知先の値は出さない)
+  // eslint-disable-next-line no-console
+  console.log(
+    `[notify] 状態変更の通知: 同じグループ${groupMembers.length}人 / 通知オン${targets.length}人 / アプリ宛て${nativeTargets.length}人(FCM ${nativeTargets.filter((m) => isFcmToken(m.pushToken as string)).length}・Expo ${nativeTargets.filter((m) => !isFcmToken(m.pushToken as string)).length}) / Web宛て${webTargets.length}人`
+  );
   await Promise.all([
     pushSender.send(
       nativeTargets.map((m) => ({ to: m.pushToken as string, title: "タダイマップ", body }))

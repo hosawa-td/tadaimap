@@ -65,7 +65,10 @@ export class FcmPushSender implements PushSender {
           },
         }),
       });
-      if (!res.ok) {
+      if (res.ok) {
+        // eslint-disable-next-line no-console
+        console.log("[fcm] 通知を送りました");
+      } else {
         // eslint-disable-next-line no-console
         console.error(`[fcm] 通知を送れませんでした(HTTP ${res.status})`, (await res.text()).slice(0, 200));
       }
