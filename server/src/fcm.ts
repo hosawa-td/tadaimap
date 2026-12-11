@@ -60,8 +60,9 @@ export class FcmPushSender implements PushSender {
         body: JSON.stringify({
           message: {
             token: m.to,
-            notification: { title: m.title, body: m.body },
-            android: { priority: "HIGH", notification: { channel_id: this.channelId } },
+            // 「データのみ」で送る。アプリ側(TadaimapMessagingService)が、色つきのアプリアイコンを付けて通知を組み立てる
+            data: { title: m.title, body: m.body, channel_id: this.channelId },
+            android: { priority: "HIGH" },
           },
         }),
       });

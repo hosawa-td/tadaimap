@@ -38,8 +38,8 @@ describe("FcmPushSender", () => {
     expect(calls[0].body).toEqual({
       message: {
         token: FCM_TOKEN,
-        notification: { title: "タダイマップ", body: "お母さんが帰宅しました" },
-        android: { priority: "HIGH", notification: { channel_id: "tadaimap_status" } },
+        data: { title: "タダイマップ", body: "お母さんが帰宅しました", channel_id: "tadaimap_status" },
+        android: { priority: "HIGH" },
       },
     });
   });
