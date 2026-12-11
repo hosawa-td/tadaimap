@@ -77,6 +77,12 @@
   /* プロフィール画像: 状態の色の枠は残し、中を画像で埋める */
   .avatar.photo{overflow:hidden;padding:0;}
   .avatar img{width:100%;height:100%;object-fit:cover;display:block;border-radius:50%;}
+  .avatar img{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none;}
+  /* プロフィール画像の拡大表示(画像の丸を長押し) */
+  .viewer-overlay{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,0.75);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;}
+  .viewer-overlay[hidden]{display:none;}
+  .viewer-overlay img{width:min(80vw,360px);height:min(80vw,360px);object-fit:cover;border-radius:50%;background:var(--surface);-webkit-touch-callout:none;user-select:none;-webkit-user-select:none;}
+  .viewer-overlay .viewer-name{color:#fff;font-size:16px;font-weight:600;}
   .avatar-edit{display:flex;align-items:center;gap:10px;}
   .avatar-edit .avatar{width:40px;height:40px;font-size:14px;}
   .avatar-edit button{border:1.5px solid var(--border);background:transparent;color:var(--text);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600;cursor:pointer;}
@@ -372,6 +378,11 @@
   </section>
 
   <div class="toast" id="toast"></div>
+
+  <div class="viewer-overlay" id="avatar-viewer" role="dialog" aria-modal="true" hidden>
+    <img id="avatar-viewer-img" alt="" draggable="false">
+    <div class="viewer-name" id="avatar-viewer-name"></div>
+  </div>
 
   <div class="modal-overlay" id="status-modal" hidden>
     <div class="modal-card">
@@ -847,6 +858,7 @@
         "</div>" +
         '<div class="status ' + m.status + '">' + statusLabel(m) + "</div>";
       setAvatarImage(card.querySelector(".avatar"), m.avatar);
+      attachAvatarLongPress(card.querySelector(".avatar"), m);
       if (clickable) {
         card.addEventListener("click", function (e) {
           if (e.target.closest(".drag-handle")) return;
@@ -876,6 +888,55 @@
     avatarEl.appendChild(img);
     avatarEl.classList.add("photo");
   }
+
+  // プロフィール画像の丸を長押し(0.4秒)すると、画像を大きく表示する。タップは、今までどおり行のタップとして扱う
+  function attachAvatarLongPress(avatarEl, member) {
+    if (!avatarEl || !member.avatar) return;
+    var timer = null;
+    var start = null;
+    var fired = false;
+    function cancel() {
+      if (timer) clearTimeout(timer);
+      timer = null;
+      start = null;
+    }
+    avatarEl.addEventListener("pointerdown", function (e) {
+      fired = false;
+      start = { x: e.clientX, y: e.clientY };
+      timer = setTimeout(function () {
+        fired = true;
+        timer = null;
+        openAvatarViewer(member);
+      }, 400);
+    });
+    avatarEl.addEventListener("pointermove", function (e) {
+      if (!start) return;
+      if (Math.abs(e.clientX - start.x) > 10 || Math.abs(e.clientY - start.y) > 10) cancel();
+    });
+    ["pointerup", "pointerleave", "pointercancel"].forEach(function (t) {
+      avatarEl.addEventListener(t, cancel);
+    });
+    // 長押しのあとに指を離したときのクリックは、行のタップ(状態変更シートなど)として扱わない
+    avatarEl.addEventListener("click", function (e) {
+      if (fired) {
+        e.stopPropagation();
+        fired = false;
+      }
+    });
+    avatarEl.addEventListener("contextmenu", function (e) {
+      e.preventDefault();
+    });
+  }
+  function openAvatarViewer(member) {
+    el("avatar-viewer-img").src = member.avatar;
+    el("avatar-viewer-img").alt = member.nameOrAnonymous + "のプロフィール画像";
+    el("avatar-viewer-name").textContent = member.nameOrAnonymous;
+    el("avatar-viewer").setAttribute("aria-label", member.nameOrAnonymous + "のプロフィール画像");
+    el("avatar-viewer").hidden = false;
+  }
+  el("avatar-viewer").addEventListener("click", function () {
+    el("avatar-viewer").hidden = true;
+  });
 
   /**
    * ハンドルを指で押して動かすと、その行を並び替えられるようにする。
