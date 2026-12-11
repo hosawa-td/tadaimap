@@ -3,6 +3,7 @@
   "short_name": "タダイマップ",
   "start_url": "/",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#FDF8F0",
   "theme_color": "#D9920A",
   "icons": [

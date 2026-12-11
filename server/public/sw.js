@@ -26,7 +26,8 @@ self.addEventListener("push", function (event) {
       self.registration.showNotification(title, {
         body: body,
         icon: "/icon.png",
-        badge: "/icon.png",
+        // 上部の通知マーク。Androidは形(透明部分)だけを使うため、白一色の専用画像にする
+        badge: "/badge.png",
       }),
       // 画面を開いたままの場合は、通知と同時にその場で一覧を最新化させる
       self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (clientList) {
