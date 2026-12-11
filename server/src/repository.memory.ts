@@ -165,6 +165,13 @@ export class MemoryRepository implements Repository {
     return member;
   }
 
+  /** プロフィール画像を変更する。本人、または同じグループの管理者が実行できる。 */
+  async updateAvatar(memberId: string, deviceId: string, avatar: string): Promise<Member> {
+    const { member } = await this.requireStatusPermission(memberId, deviceId, "このメンバーのプロフィール画像を変更する権限がありません");
+    member.avatar = avatar;
+    return member;
+  }
+
   async updateHomeDetail(memberId: string, deviceId: string, homeDetail: string): Promise<Member> {
     const member = this.requireOwnedMember(memberId, deviceId);
     member.homeDetail = homeDetail.trim();
@@ -307,7 +314,8 @@ export class MemoryRepository implements Repository {
    */
   private async requireStatusPermission(
     memberId: string,
-    requesterDeviceId: string
+    requesterDeviceId: string,
+    forbiddenMessage = "このメンバーの状態を変更する権限がありません"
   ): Promise<{ member: Member; isAdminChange: boolean }> {
     const member = this.members.get(memberId);
     if (!member) {
@@ -319,7 +327,7 @@ export class MemoryRepository implements Repository {
     const requester = await this.getMemberByGroupAndDevice(member.groupId, requesterDeviceId);
     const groupMembers = await this.getMembersByGroup(member.groupId);
     if (!requester || !isEffectiveAdmin(requester, groupMembers)) {
-      throw new AppError("FORBIDDEN", "このメンバーの状態を変更する権限がありません");
+      throw new AppError("FORBIDDEN", forbiddenMessage);
     }
     return { member, isAdminChange: true };
   }

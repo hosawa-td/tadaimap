@@ -59,6 +59,13 @@ APIサーバーが提供するエンドポイント一覧。すべてスプレ�
 - 備考：メンバー一覧（`GET /groups/:groupId/members`）の各メンバーに`avatar`（未設定は空文字）を含める。名前を隠している（`show_name=false`）他のメンバーの`avatar`は、本人と分からないよう空文字にする（本人には自分の画像を返す）。
 - 備考：「呼び方」（旧`nearby_label`）はグループ共通設定（F13）に分離されたため、本エンドポイントでは扱わない。
 
+### 6-2. `PATCH /members/:memberId/avatar` — プロフィール画像の変更（本人、または管理者による代理設定）
+
+- リクエスト：`{ "device_id": string, "avatar": string }`（`avatar`の形式は6.と同じ。空文字で削除）
+- レスポンス：`{ "ok": true }`
+- 権限：本人、または対象メンバーと同じグループの管理者。それ以外は`403 FORBIDDEN`。対象が存在しなければ`404 NOT_FOUND`。
+- 備考：管理者が家族の代わりに設定するために用意した。名前を隠している（`show_name=false`）メンバーの画像は、他のメンバー（管理者を含む）の一覧には返さないため、管理者の画面には、設定後も表示されない。
+
 ### 7. `PATCH /groups/:groupId/nearby-label` — 呼び方の変更（F13）
 
 - リクエスト：`{ "device_id": string, "nearbyLabel": string }`（1〜12文字）

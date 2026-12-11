@@ -592,7 +592,11 @@ export class SheetsRepository implements Repository {
    * 状態(status)は本人に加えて、同じグループの管理者からも変更できる
    * (「管理者は参加者の状態設定を手動で変更もできる」という要件のため)。
    */
-  private async requireStatusPermissionRow(memberId: string, requesterDeviceId: string) {
+  private async requireStatusPermissionRow(
+    memberId: string,
+    requesterDeviceId: string,
+    forbiddenMessage = "このメンバーの状態を変更する権限がありません"
+  ) {
     const found = await this.findMemberRow(memberId);
     if (!found) throw new AppError("NOT_FOUND", "メンバーが見つかりません");
     if (found.member.deviceId === requesterDeviceId) {
@@ -601,9 +605,21 @@ export class SheetsRepository implements Repository {
     const requester = await this.getMemberByGroupAndDevice(found.member.groupId, requesterDeviceId);
     const groupMembers = await this.getMembersByGroup(found.member.groupId);
     if (!requester || !isEffectiveAdmin(requester, groupMembers)) {
-      throw new AppError("FORBIDDEN", "このメンバーの状態を変更する権限がありません");
+      throw new AppError("FORBIDDEN", forbiddenMessage);
     }
     return { ...found, isAdminChange: true };
+  }
+
+  /** プロフィール画像を変更する。本人、または同じグループの管理者が実行できる。 */
+  async updateAvatar(memberId: string, deviceId: string, avatar: string) {
+    const { rowNumber, member } = await this.requireStatusPermissionRow(
+      memberId,
+      deviceId,
+      "このメンバーのプロフィール画像を変更する権限がありません"
+    );
+    member.avatar = avatar;
+    await this.updateRow(MEMBERS_SHEET, rowNumber, this.memberToRow(member));
+    return member;
   }
 
   async updateProfile(

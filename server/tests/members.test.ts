@@ -453,3 +453,48 @@ describe("プロフィール画像(avatar)", () => {
     expect(res.status).toBeGreaterThanOrEqual(400);
   });
 });
+
+describe("PATCH /members/:memberId/avatar(管理者による代理設定)", () => {
+  const AVATAR = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==";
+
+  it("管理者は、他のメンバーのプロフィール画像を設定・削除できる", async () => {
+    const { app, groupId, memberIdB } = await setupGroupWithTwoMembers();
+    const set = await request(app).patch(`/members/${memberIdB}/avatar`).send({ deviceId: "dev-1", avatar: AVATAR });
+    expect(set.status).toBe(200);
+    const list = await request(app).get(`/groups/${groupId}/members`).set("x-device-id", "dev-2");
+    expect(list.body.members.find((m: any) => m.memberId === memberIdB).avatar).toBe(AVATAR);
+
+    const del = await request(app).patch(`/members/${memberIdB}/avatar`).send({ deviceId: "dev-1", avatar: "" });
+    expect(del.status).toBe(200);
+    const after = await request(app).get(`/groups/${groupId}/members`).set("x-device-id", "dev-2");
+    expect(after.body.members.find((m: any) => m.memberId === memberIdB).avatar).toBe("");
+  });
+
+  it("本人は自分の画像を設定できる", async () => {
+    const { app, memberIdB } = await setupGroupWithTwoMembers();
+    const res = await request(app).patch(`/members/${memberIdB}/avatar`).send({ deviceId: "dev-2", avatar: AVATAR });
+    expect(res.status).toBe(200);
+  });
+
+  it("管理者でも本人でもない人は設定できずFORBIDDEN(管理者の画像を、他のメンバーは変えられない)", async () => {
+    const { app, memberIdA } = await setupGroupWithTwoMembers();
+    const res = await request(app).patch(`/members/${memberIdA}/avatar`).send({ deviceId: "dev-2", avatar: AVATAR });
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe("FORBIDDEN");
+  });
+
+  it("別グループの管理者は設定できない", async () => {
+    const { app, memberIdB } = await setupGroupWithTwoMembers();
+    await request(app).post("/groups").send({ deviceId: "dev-other", name: "他の家" });
+    const res = await request(app).patch(`/members/${memberIdB}/avatar`).send({ deviceId: "dev-other", avatar: AVATAR });
+    expect(res.status).toBe(403);
+  });
+
+  it("不正な画像はVALIDATION_ERROR。存在しないメンバーはNOT_FOUND", async () => {
+    const { app, memberIdB } = await setupGroupWithTwoMembers();
+    const bad = await request(app).patch(`/members/${memberIdB}/avatar`).send({ deviceId: "dev-1", avatar: "data:image/png;base64,AAAA" });
+    expect(bad.status).toBe(400);
+    const none = await request(app).patch(`/members/nope/avatar`).send({ deviceId: "dev-1", avatar: AVATAR });
+    expect(none.status).toBe(404);
+  });
+});

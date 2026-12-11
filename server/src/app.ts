@@ -476,6 +476,24 @@ export function createApp(
     })
   );
 
+  // プロフィール画像の変更。本人、または同じグループの管理者(家族の代わりに設定する)が実行できる。
+  app.patch(
+    "/members/:memberId/avatar",
+    asyncHandler(async (req, res) => {
+      const deviceId = getDeviceId(req);
+      const { memberId } = req.params;
+      const { avatar } = req.body ?? {};
+      if (!isValidDeviceId(deviceId)) {
+        throw new AppError("VALIDATION_ERROR", "device_idは必須です");
+      }
+      if (!isValidAvatar(avatar)) {
+        throw new AppError("VALIDATION_ERROR", "プロフィール画像の形式が正しくないか、大きすぎます");
+      }
+      await repository.updateAvatar(memberId, deviceId, avatar);
+      res.status(200).json({ ok: true });
+    })
+  );
+
   // 在宅中の詳細な状態(トイレ中など)の変更。本人のみ実行できる。
   app.patch(
     "/members/:memberId/home-detail",

@@ -376,11 +376,14 @@
   <div class="modal-overlay" id="status-modal" hidden>
     <div class="modal-card">
       <p class="modal-title" id="status-modal-title">状態を変更</p>
-      <p class="modal-sub">管理者として、この家族の状態を代わりに変更できます。</p>
+      <p class="modal-sub">管理者として、この家族の状態やプロフィール画像を代わりに変更できます。</p>
       <button type="button" class="modal-btn" id="status-modal-logs">ログを見る</button>
       <button type="button" class="modal-btn" data-status="home">在宅にする</button>
       <button type="button" class="modal-btn" id="status-modal-nearby" data-status="nearby">施設内にする</button>
       <button type="button" class="modal-btn" data-status="away">外出中にする</button>
+      <button type="button" class="modal-btn" id="status-modal-avatar">プロフィール画像を変更する</button>
+      <button type="button" class="modal-btn" id="status-modal-avatar-remove" hidden>プロフィール画像を削除する</button>
+      <input type="file" id="status-modal-avatar-input" accept="image/*" hidden>
       <button type="button" class="modal-btn" id="status-modal-remove" style="color:var(--danger);">このメンバーを削除する</button>
       <button type="button" class="modal-btn modal-cancel" id="status-modal-cancel">キャンセル</button>
     </div>
@@ -1210,6 +1213,7 @@
     statusModalTarget = member;
     el("status-modal-title").textContent = member.nameOrAnonymous + "の状態を変更";
     el("status-modal-nearby").textContent = member.nearbyLabel + "にする";
+    el("status-modal-avatar-remove").hidden = !member.avatar;
     el("status-modal").hidden = false;
   }
 
@@ -1222,6 +1226,48 @@
     if (e.target === el("status-modal")) closeStatusModal();
   });
   el("status-modal-cancel").addEventListener("click", closeStatusModal);
+
+  // 管理者が、他のメンバーのプロフィール画像を代わりに設定・削除する
+  var avatarTarget = null;
+  async function saveMemberAvatar(target, avatar) {
+    await api("/members/" + target.memberId + "/avatar", { method: "PATCH", body: { deviceId: deviceId, avatar: avatar } });
+    showToast(target.nameOrAnonymous + "のプロフィール画像を" + (avatar ? "変更しました" : "削除しました"));
+    loadHome();
+  }
+  el("status-modal-avatar").addEventListener("click", function () {
+    avatarTarget = statusModalTarget;
+    closeStatusModal();
+    el("status-modal-avatar-input").click();
+  });
+  el("status-modal-avatar-input").addEventListener("change", async function (e) {
+    var file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    var target = avatarTarget;
+    avatarTarget = null;
+    if (!file || !target) return;
+    var dataUrl;
+    try {
+      dataUrl = await makeAvatarDataUrl(file);
+    } catch (err) {
+      showToast("画像を読み込めませんでした。別の画像を選んでください");
+      return;
+    }
+    try {
+      await saveMemberAvatar(target, dataUrl);
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+  el("status-modal-avatar-remove").addEventListener("click", async function () {
+    var target = statusModalTarget;
+    closeStatusModal();
+    if (!target) return;
+    try {
+      await saveMemberAvatar(target, "");
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
   Array.prototype.forEach.call(el("status-modal").querySelectorAll(".modal-btn[data-status]"), function (btn) {
     btn.addEventListener("click", function () {
       if (!statusModalTarget) return;

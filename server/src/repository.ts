@@ -41,6 +41,9 @@ export interface Repository {
   /** 在宅中の詳細な状態(例:「トイレ中」)を変更する。本人のみ実行できる。 */
   updateHomeDetail(memberId: string, deviceId: string, homeDetail: string): Promise<Member>;
 
+  /** プロフィール画像を変更する。本人、または同じグループの管理者が実行できる(空文字で削除)。 */
+  updateAvatar(memberId: string, deviceId: string, avatar: string): Promise<Member>;
+
   updateProfile(
     memberId: string,
     deviceId: string,
