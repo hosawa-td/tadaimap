@@ -88,3 +88,19 @@ export function isValidWebPushSubscription(
     keys.auth.length > 0
   );
 }
+
+/** プロフィール画像の最大の長さ(文字数)。スプレッドシートの1セルの上限(5万文字)に収めるため。 */
+export const AVATAR_MAX_LENGTH = 20000;
+const AVATAR_PREFIX = "data:image/jpeg;base64,";
+
+/** プロフィール画像: 空文字(削除)、または、小さくしたJPEGのdata URL。 */
+export function isValidAvatar(avatar: unknown): avatar is string {
+  if (typeof avatar !== "string") return false;
+  if (avatar === "") return true;
+  return (
+    avatar.length <= AVATAR_MAX_LENGTH &&
+    avatar.startsWith(AVATAR_PREFIX) &&
+    avatar.length > AVATAR_PREFIX.length &&
+    /^[A-Za-z0-9+/]+={0,2}$/.test(avatar.slice(AVATAR_PREFIX.length))
+  );
+}

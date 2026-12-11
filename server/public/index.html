@@ -74,6 +74,13 @@
   .drag-handle{flex:none;width:26px;height:44px;margin:-8px -6px -8px -4px;display:flex;align-items:center;justify-content:center;color:var(--text-faint);font-size:18px;line-height:1;cursor:grab;touch-action:none;}
   .avatar{width:44px;height:44px;border-radius:50%;background:var(--surface-sand);color:var(--primary);display:flex;align-items:center;justify-content:center;font-weight:700;flex:none;}
   .avatar.anon{background:var(--away-soft);color:var(--text-muted);}
+  /* プロフィール画像: 状態の色の枠は残し、中を画像で埋める */
+  .avatar.photo{overflow:hidden;padding:0;}
+  .avatar img{width:100%;height:100%;object-fit:cover;display:block;border-radius:50%;}
+  .avatar-edit{display:flex;align-items:center;gap:10px;}
+  .avatar-edit .avatar{width:40px;height:40px;font-size:14px;}
+  .avatar-edit button{border:1.5px solid var(--border);background:transparent;color:var(--text);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600;cursor:pointer;}
+  .avatar-edit button.link{border:none;color:var(--danger);padding:6px 4px;}
   /* 上部の状態選択ボタン(選択中)と同じ配色: 淡い背景 + 状態色の枠線・文字 */
   .avatar.home{background:var(--home);color:#fff;border:2.5px solid var(--home);}
   .avatar.nearby{background:var(--nearby-soft);color:var(--nearby-text);border:2.5px solid var(--nearby);}
@@ -189,6 +196,18 @@
 
     <div class="section-title">設定</div>
     <div class="settings-card">
+      <div class="row">
+        <div>
+          <div class="row-title">プロフィール画像</div>
+          <div class="row-sub">家族の一覧の丸に表示されます</div>
+        </div>
+        <div class="avatar-edit">
+          <div class="avatar" id="settings-avatar" aria-hidden="true"></div>
+          <button type="button" id="avatar-pick-btn" aria-label="プロフィール画像を選ぶ">選ぶ</button>
+          <button type="button" class="link" id="avatar-remove-btn" aria-label="プロフィール画像を削除" hidden>削除</button>
+          <input type="file" id="avatar-input" accept="image/*" hidden>
+        </div>
+      </div>
       <div class="row">
         <div>
           <div class="row-title">名前</div>
@@ -824,6 +843,7 @@
           (m.status === "home" && m.homeDetail ? '<div class="home-detail">' + m.homeDetail + "</div>" : "") +
         "</div>" +
         '<div class="status ' + m.status + '">' + statusLabel(m) + "</div>";
+      setAvatarImage(card.querySelector(".avatar"), m.avatar);
       if (clickable) {
         card.addEventListener("click", function (e) {
           if (e.target.closest(".drag-handle")) return;
@@ -835,6 +855,23 @@
       attachDragHandle(card.querySelector(".drag-handle"), card, ordered, groupId);
     });
     el("home-count").textContent = "現在" + home + "/" + members.length + "人 在宅中";
+  }
+
+  /** 丸に、プロフィール画像(JPEGのdata URL)を表示する。無ければ何もしない(頭文字のまま)。 */
+  function setAvatarImage(avatarEl, dataUrl) {
+    if (!avatarEl) return;
+    var old = avatarEl.querySelector("img");
+    if (old) old.remove();
+    if (!dataUrl || dataUrl.indexOf("data:image/jpeg;base64,") !== 0) {
+      avatarEl.classList.remove("photo");
+      return;
+    }
+    var img = document.createElement("img");
+    img.alt = "";
+    img.src = dataUrl;
+    avatarEl.textContent = "";
+    avatarEl.appendChild(img);
+    avatarEl.classList.add("photo");
   }
 
   /**
@@ -947,6 +984,10 @@
         el("nearby-label-readonly").textContent = myNearbyLabel;
       }
       if (me) {
+        var myAvatarEl = el("settings-avatar");
+        myAvatarEl.textContent = me.nameOrAnonymous.slice(0, 1);
+        setAvatarImage(myAvatarEl, me.avatar);
+        el("avatar-remove-btn").hidden = !me.avatar;
         el("switch-showname").classList.toggle("on", me.nameOrAnonymous !== "メンバー");
         updateStatusSwitch();
       }
@@ -1389,6 +1430,74 @@
     var target = statusModalTarget;
     closeStatusModal();
     openLogsModal(target);
+  });
+
+  // ---------- プロフィール画像 ----------
+  var AVATAR_SIZE_PX = 128;
+  var AVATAR_MAX_LENGTH = 18000; // サーバーの上限(20000文字)より余裕を持たせる
+  // 選んだ画像を、中央の正方形に切り出して縮め、JPEG(data URL)にする
+  function makeAvatarDataUrl(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        URL.revokeObjectURL(url);
+        var side = Math.min(img.naturalWidth, img.naturalHeight);
+        if (!side) return reject(new Error("画像を読み込めませんでした"));
+        var canvas = document.createElement("canvas");
+        canvas.width = AVATAR_SIZE_PX;
+        canvas.height = AVATAR_SIZE_PX;
+        var ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#fff"; // 透明な部分がJPEGで黒くならないように
+        ctx.fillRect(0, 0, AVATAR_SIZE_PX, AVATAR_SIZE_PX);
+        ctx.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, AVATAR_SIZE_PX, AVATAR_SIZE_PX);
+        var qualities = [0.8, 0.7, 0.6, 0.5, 0.4, 0.3];
+        for (var i = 0; i < qualities.length; i++) {
+          var dataUrl = canvas.toDataURL("image/jpeg", qualities[i]);
+          if (dataUrl.indexOf("data:image/jpeg;base64,") === 0 && dataUrl.length <= AVATAR_MAX_LENGTH) return resolve(dataUrl);
+        }
+        reject(new Error("画像が大きすぎます"));
+      };
+      img.onerror = function () {
+        URL.revokeObjectURL(url);
+        reject(new Error("画像を読み込めませんでした"));
+      };
+      img.src = url;
+    });
+  }
+  async function saveAvatar(avatar) {
+    var memberId = storageGet(STORAGE.memberId);
+    if (!memberId) return;
+    await api("/members/" + memberId + "/profile", { method: "PATCH", body: { deviceId: deviceId, avatar: avatar } });
+    showToast(avatar ? "プロフィール画像を変更しました" : "プロフィール画像を削除しました");
+    loadHome();
+  }
+  el("avatar-pick-btn").addEventListener("click", function () {
+    el("avatar-input").click();
+  });
+  el("avatar-input").addEventListener("change", async function (e) {
+    var file = e.target.files && e.target.files[0];
+    e.target.value = ""; // 同じ画像をもう一度選べるようにする
+    if (!file) return;
+    var dataUrl;
+    try {
+      dataUrl = await makeAvatarDataUrl(file);
+    } catch (err) {
+      showToast("画像を読み込めませんでした。別の画像を選んでください");
+      return;
+    }
+    try {
+      await saveAvatar(dataUrl);
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+  el("avatar-remove-btn").addEventListener("click", async function () {
+    try {
+      await saveAvatar("");
+    } catch (err) {
+      showToast(err.message);
+    }
   });
 
   var settingsName = el("settings-name");

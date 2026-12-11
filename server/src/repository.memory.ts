@@ -38,6 +38,7 @@ export class MemoryRepository implements Repository {
       statusUpdatedAt: now.toISOString(),
       statusSetByAdmin: false,
       hideTestMembers: false,
+      avatar: "",
       homeDetail: "",
       homeLat: null,
       homeLng: null,
@@ -92,6 +93,7 @@ export class MemoryRepository implements Repository {
       statusUpdatedAt: now.toISOString(),
       statusSetByAdmin: false,
       hideTestMembers: false,
+      avatar: "",
       homeDetail: "",
       homeLat: null,
       homeLng: null,
@@ -172,11 +174,12 @@ export class MemoryRepository implements Repository {
   async updateProfile(
     memberId: string,
     deviceId: string,
-    fields: { name?: string; showName?: boolean }
+    fields: { name?: string; showName?: boolean; avatar?: string }
   ): Promise<Member> {
     const member = this.requireOwnedMember(memberId, deviceId);
     if (fields.name !== undefined) member.name = fields.name.trim();
     if (fields.showName !== undefined) member.showName = fields.showName;
+    if (fields.avatar !== undefined) member.avatar = fields.avatar;
     return member;
   }
 

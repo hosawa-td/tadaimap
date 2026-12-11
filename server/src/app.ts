@@ -20,6 +20,7 @@ import {
   isValidInviteCode,
   isValidLatLng,
   isValidName,
+  isValidAvatar,
   isValidNearbyLabel,
   isValidRadius,
   isValidStatus,
@@ -117,6 +118,8 @@ function toMemberView(
     showTestMembers: !(isMe && member.hideTestMembers),
     nearbyLabel: groupNearbyLabel,
     homeDetail: member.homeDetail,
+    // 名前を隠している他のメンバーの画像は、本人と分からないよう、出さない
+    avatar: isMe || member.showName ? member.avatar : "",
     isAdmin: isEffectiveAdmin(member, groupMembers),
     home: isMe ? memberHomeInfo(member) : null,
   };
@@ -455,7 +458,7 @@ export function createApp(
     asyncHandler(async (req, res) => {
       const deviceId = getDeviceId(req);
       const { memberId } = req.params;
-      const { name, showName } = req.body ?? {};
+      const { name, showName, avatar } = req.body ?? {};
       if (!isValidDeviceId(deviceId)) {
         throw new AppError("VALIDATION_ERROR", "device_idは必須です");
       }
@@ -465,7 +468,10 @@ export function createApp(
       if (showName !== undefined && typeof showName !== "boolean") {
         throw new AppError("VALIDATION_ERROR", "show_nameはtrue/falseで指定してください");
       }
-      await repository.updateProfile(memberId, deviceId, { name, showName });
+      if (avatar !== undefined && !isValidAvatar(avatar)) {
+        throw new AppError("VALIDATION_ERROR", "プロフィール画像の形式が正しくないか、大きすぎます");
+      }
+      await repository.updateProfile(memberId, deviceId, { name, showName, avatar });
       res.status(200).json({ ok: true });
     })
   );

@@ -395,3 +395,61 @@ describe("PATCH /members/:memberId/home-detail", () => {
     expect(memberA.homeDetail).toBe("");
   });
 });
+
+describe("プロフィール画像(avatar)", () => {
+  const AVATAR = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==";
+
+  it("画像を設定でき、同じグループの他のメンバーにも見える", async () => {
+    const { app, groupId, memberIdA } = await setupGroupWithTwoMembers();
+    const res = await request(app).patch(`/members/${memberIdA}/profile`).send({ deviceId: "dev-1", avatar: AVATAR });
+    expect(res.status).toBe(200);
+
+    const asOther = await request(app).get(`/groups/${groupId}/members`).set("x-device-id", "dev-2");
+    expect(asOther.body.members.find((m: any) => m.memberId === memberIdA).avatar).toBe(AVATAR);
+  });
+
+  it("未設定のメンバーのavatarは空文字", async () => {
+    const { app, groupId, memberIdB } = await setupGroupWithTwoMembers();
+    const res = await request(app).get(`/groups/${groupId}/members`).set("x-device-id", "dev-1");
+    expect(res.body.members.find((m: any) => m.memberId === memberIdB).avatar).toBe("");
+  });
+
+  it("空文字を送ると画像を削除できる", async () => {
+    const { app, groupId, memberIdA } = await setupGroupWithTwoMembers();
+    await request(app).patch(`/members/${memberIdA}/profile`).send({ deviceId: "dev-1", avatar: AVATAR });
+    await request(app).patch(`/members/${memberIdA}/profile`).send({ deviceId: "dev-1", avatar: "" });
+    const res = await request(app).get(`/groups/${groupId}/members`).set("x-device-id", "dev-1");
+    expect(res.body.members.find((m: any) => m.memberId === memberIdA).avatar).toBe("");
+  });
+
+  it("名前を隠している人の画像は、他のメンバーには出さず、本人には出す", async () => {
+    const { app, groupId, memberIdB } = await setupGroupWithTwoMembers();
+    await request(app).patch(`/members/${memberIdB}/profile`).send({ deviceId: "dev-2", avatar: AVATAR, showName: false });
+
+    const asOther = await request(app).get(`/groups/${groupId}/members`).set("x-device-id", "dev-1");
+    expect(asOther.body.members.find((m: any) => m.memberId === memberIdB).avatar).toBe("");
+    const asSelf = await request(app).get(`/groups/${groupId}/members`).set("x-device-id", "dev-2");
+    expect(asSelf.body.members.find((m: any) => m.memberId === memberIdB).avatar).toBe(AVATAR);
+  });
+
+  it("JPEG以外・大きすぎる・不正な文字を含む画像はVALIDATION_ERROR", async () => {
+    const { app, memberIdA } = await setupGroupWithTwoMembers();
+    for (const bad of [
+      "data:image/png;base64,AAAA",
+      "https://example.com/a.jpg",
+      "data:image/jpeg;base64,<script>",
+      "data:image/jpeg;base64," + "A".repeat(20001),
+      123,
+    ]) {
+      const res = await request(app).patch(`/members/${memberIdA}/profile`).send({ deviceId: "dev-1", avatar: bad });
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe("VALIDATION_ERROR");
+    }
+  });
+
+  it("他人の画像は変更できない", async () => {
+    const { app, memberIdA } = await setupGroupWithTwoMembers();
+    const res = await request(app).patch(`/members/${memberIdA}/profile`).send({ deviceId: "dev-2", avatar: AVATAR });
+    expect(res.status).toBeGreaterThanOrEqual(400);
+  });
+});

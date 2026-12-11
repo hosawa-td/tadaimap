@@ -369,6 +369,7 @@ export class SheetsRepository implements Repository {
       homeDetail: row[17] || "",
       statusSetByAdmin: toBool(row[18]),
       hideTestMembers: toBool(row[19]),
+      avatar: row[20] || "",
     };
   }
 
@@ -394,6 +395,7 @@ export class SheetsRepository implements Repository {
       m.homeDetail,
       m.statusSetByAdmin,
       m.hideTestMembers,
+      m.avatar,
     ];
   }
 
@@ -446,6 +448,7 @@ export class SheetsRepository implements Repository {
       statusUpdatedAt: now.toISOString(),
       statusSetByAdmin: false,
       hideTestMembers: false,
+      avatar: "",
       homeDetail: "",
       homeLat: null,
       homeLng: null,
@@ -497,6 +500,7 @@ export class SheetsRepository implements Repository {
       statusUpdatedAt: now.toISOString(),
       statusSetByAdmin: false,
       hideTestMembers: false,
+      avatar: "",
       homeDetail: "",
       homeLat: null,
       homeLng: null,
@@ -605,11 +609,12 @@ export class SheetsRepository implements Repository {
   async updateProfile(
     memberId: string,
     deviceId: string,
-    fields: { name?: string; showName?: boolean }
+    fields: { name?: string; showName?: boolean; avatar?: string }
   ) {
     const { rowNumber, member } = await this.requireOwnedMemberRow(memberId, deviceId);
     if (fields.name !== undefined) member.name = fields.name.trim();
     if (fields.showName !== undefined) member.showName = fields.showName;
+    if (fields.avatar !== undefined) member.avatar = fields.avatar;
     await this.updateRow(MEMBERS_SHEET, rowNumber, this.memberToRow(member));
     return member;
   }

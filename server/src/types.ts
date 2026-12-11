@@ -23,6 +23,8 @@ export interface Member {
   statusSetByAdmin: boolean;
   /** 在宅中の詳細な状態(例:「トイレ中」「入浴中」)。本人が自由に設定できる。状態が変わるたびに空に戻る。 */
   homeDetail: string;
+  /** プロフィール画像(JPEGのdata URL。例: "data:image/jpeg;base64,…")。未設定は空文字。 */
+  avatar: string;
   homeLat: number | null;
   homeLng: number | null;
   homeRadiusM: number | null;
@@ -52,6 +54,8 @@ export interface MemberView {
   nearbyLabel: string;
   /** status が "home" の場合に、本人が任意で設定した詳細な状態(例:「トイレ中」)。 */
   homeDetail: string;
+  /** プロフィール画像(JPEGのdata URL)。未設定、または名前を隠している他のメンバーの場合は空文字。 */
+  avatar: string;
   /** このメンバーが管理者かどうか(管理者は家族一覧で分かるようにする)。 */
   isAdmin: boolean;
   /**

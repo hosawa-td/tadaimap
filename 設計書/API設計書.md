@@ -51,10 +51,12 @@ APIサーバーが提供するエンドポイント一覧。すべてスプレ�
   - `device_id`が管理者自身のもので、対象が別メンバーである場合（代理変更）：`status_updated_at`は更新せず（本人が実際に帰宅・外出した時刻ではないため）、`status_set_by_admin`を`TRUE`にする。この場合、通知は一切送信しない（本人の意思によらない変更のため）。
 - `GET /groups/:groupId/members`のレスポンスに含まれる`statusSetByAdmin`が`true`の間は、アプリ・Web版とも一覧上で帰宅・外出時刻を表示しない（F12を参照）。本人が改めて自分で状態を変更すると`status_set_by_admin`は`FALSE`に戻り、通常どおり時刻が表示されるようになる。
 
-### 6. `PATCH /members/:memberId/profile` — 名前・表示設定の変更（F7）
+### 6. `PATCH /members/:memberId/profile` — 名前・表示設定・プロフィール画像の変更（F7）
 
-- リクエスト：`{ "device_id": string, "name"?: string, "show_name"?: boolean }`
+- リクエスト：`{ "device_id": string, "name"?: string, "show_name"?: boolean, "avatar"?: string }`
+  - `avatar`：プロフィール画像。`"data:image/jpeg;base64,…"`形式のJPEG（20,000文字以内。アプリ・Web版が、中央を正方形に切り出して128×128ピクセルに縮めてから送る）。空文字`""`で削除。それ以外の形式・長さは`400 VALIDATION_ERROR`
 - レスポンス：`{ "ok": true }`
+- 備考：メンバー一覧（`GET /groups/:groupId/members`）の各メンバーに`avatar`（未設定は空文字）を含める。名前を隠している（`show_name=false`）他のメンバーの`avatar`は、本人と分からないよう空文字にする（本人には自分の画像を返す）。
 - 備考：「呼び方」（旧`nearby_label`）はグループ共通設定（F13）に分離されたため、本エンドポイントでは扱わない。
 
 ### 7. `PATCH /groups/:groupId/nearby-label` — 呼び方の変更（F13）

@@ -44,7 +44,7 @@ export interface Repository {
   updateProfile(
     memberId: string,
     deviceId: string,
-    fields: { name?: string; showName?: boolean }
+    fields: { name?: string; showName?: boolean; avatar?: string }
   ): Promise<Member>;
 
   /** "nearby"ステータスの呼び方(グループ共通)を変更する。管理者のみ実行できる。 */
