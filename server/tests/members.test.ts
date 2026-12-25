@@ -153,6 +153,23 @@ describe("PATCH /members/:memberId/status", () => {
     expect(push.sent[0].body).toContain("帰宅しました");
   });
 
+  it("通知文の末尾に、状態が変わった時刻が日本時間で入る", async () => {
+    const { app, push, memberIdA, memberIdB } = await setupGroupWithTwoMembers();
+    await request(app)
+      .patch(`/members/${memberIdB}/push-token`)
+      .send({ deviceId: "dev-2", pushToken: "ExponentPushToken[xxx]" });
+
+    // UTCの15:05は、日本時間の翌日0:05(「24:05」にならないことも確認する)
+    jest.useFakeTimers({ doNotFake: ["nextTick", "setImmediate"], now: new Date("2026-12-25T15:05:00Z") });
+    try {
+      await request(app).patch(`/members/${memberIdA}/status`).send({ deviceId: "dev-1", status: "away" });
+    } finally {
+      jest.useRealTimers();
+    }
+
+    expect(push.sent[0].body).toMatch(/が外出しました\(00:05\)$/);
+  });
+
   it("通知設定OFFのメンバーには通知が送られない", async () => {
     const { app, push, memberIdA, memberIdB } = await setupGroupWithTwoMembers();
 

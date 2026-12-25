@@ -681,6 +681,14 @@ export function createApp(
   return app;
 }
 
+/** 通知文に入れる時刻(日本時間の「18:05」の形)。サーバーの時計はUTCのため、地域を指定する */
+const notifyTimeFormat = new Intl.DateTimeFormat("ja-JP", {
+  timeZone: "Asia/Tokyo",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
 async function notifyGroupOfStatusChange(
   repository: Repository,
   pushSender: PushSender,
@@ -694,12 +702,14 @@ async function notifyGroupOfStatusChange(
   ]);
   const nearbyLabel = group?.nearbyLabel ?? NEARBY_LABEL_DEFAULT;
   const label = member.showName ? member.name : "家族の誰か";
-  const body =
+  const action =
     member.status === "home"
-      ? `${label}が帰宅しました`
+      ? "帰宅しました"
       : member.status === "nearby"
-      ? `${label}が${nearbyLabel}に移動しました`
-      : `${label}が外出しました`;
+      ? `${nearbyLabel}に移動しました`
+      : "外出しました";
+  const time = notifyTimeFormat.format(new Date(member.statusUpdatedAt));
+  const body = `${label}が${action}(${time})`;
   // テスト用のメンバーの状態変更は、一覧にも出さないため、管理者にだけ通知する(管理者はテスト用メンバーを一覧で見られる)
   const isTest = isTestMemberName(member.name);
   const targets = groupMembers.filter(
