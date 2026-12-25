@@ -90,7 +90,7 @@ export function isValidWebPushSubscription(
 }
 
 /** プロフィール画像の最大の長さ(文字数)。スプレッドシートの1セルの上限(5万文字)に収めるため。 */
-export const AVATAR_MAX_LENGTH = 20000;
+export const AVATAR_MAX_LENGTH = 48000;
 const AVATAR_PREFIX = "data:image/jpeg;base64,";
 
 /** プロフィール画像: 空文字(削除)、または、小さくしたJPEGのdata URL。 */

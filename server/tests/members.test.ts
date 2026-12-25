@@ -455,7 +455,7 @@ describe("プロフィール画像(avatar)", () => {
       "data:image/png;base64,AAAA",
       "https://example.com/a.jpg",
       "data:image/jpeg;base64,<script>",
-      "data:image/jpeg;base64," + "A".repeat(20001),
+      "data:image/jpeg;base64," + "A".repeat(48001),
       123,
     ]) {
       const res = await request(app).patch(`/members/${memberIdA}/profile`).send({ deviceId: "dev-1", avatar: bad });

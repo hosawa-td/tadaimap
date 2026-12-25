@@ -54,7 +54,7 @@ APIサーバーが提供するエンドポイント一覧。すべてスプレ�
 ### 6. `PATCH /members/:memberId/profile` — 名前・表示設定・プロフィール画像の変更（F7）
 
 - リクエスト：`{ "device_id": string, "name"?: string, "show_name"?: boolean, "avatar"?: string }`
-  - `avatar`：プロフィール画像。`"data:image/jpeg;base64,…"`形式のJPEG（20,000文字以内。アプリ・Web版が、中央を正方形に切り出して128×128ピクセルに縮めてから送る）。空文字`""`で削除。それ以外の形式・長さは`400 VALIDATION_ERROR`
+  - `avatar`：プロフィール画像。`"data:image/jpeg;base64,…"`形式のJPEG（48,000文字以内。アプリ・Web版が、中央を正方形に切り出して最大480×480ピクセルに縮めてから送る）。空文字`""`で削除。それ以外の形式・長さは`400 VALIDATION_ERROR`
 - レスポンス：`{ "ok": true }`
 - 備考：メンバー一覧（`GET /groups/:groupId/members`）の各メンバーに`avatar`（未設定は空文字）を含める。名前を隠している（`show_name=false`）他のメンバーの`avatar`は、本人と分からないよう空文字にする（本人には自分の画像を返す）。
 - 備考：「呼び方」（旧`nearby_label`）はグループ共通設定（F13）に分離されたため、本エンドポイントでは扱わない。

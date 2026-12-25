@@ -1543,8 +1543,8 @@
   });
 
   // ---------- プロフィール画像 ----------
-  var AVATAR_SIZE_PX = 128;
-  var AVATAR_MAX_LENGTH = 18000; // サーバーの上限(20000文字)より余裕を持たせる
+  var AVATAR_SIZES_PX = [480, 384, 320, 256, 128]; // 上限の長さに収まる中で最も大きいものを使う
+  var AVATAR_MAX_LENGTH = 45000; // サーバーの上限(48000文字)より余裕を持たせる
   // 選んだ画像を、中央の正方形に切り出して縮め、JPEG(data URL)にする
   function makeAvatarDataUrl(file) {
     return new Promise(function (resolve, reject) {
@@ -1555,16 +1555,20 @@
         var side = Math.min(img.naturalWidth, img.naturalHeight);
         if (!side) return reject(new Error("画像を読み込めませんでした"));
         var canvas = document.createElement("canvas");
-        canvas.width = AVATAR_SIZE_PX;
-        canvas.height = AVATAR_SIZE_PX;
-        var ctx = canvas.getContext("2d");
-        ctx.fillStyle = "#fff"; // 透明な部分がJPEGで黒くならないように
-        ctx.fillRect(0, 0, AVATAR_SIZE_PX, AVATAR_SIZE_PX);
-        ctx.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, AVATAR_SIZE_PX, AVATAR_SIZE_PX);
-        var qualities = [0.8, 0.7, 0.6, 0.5, 0.4, 0.3];
-        for (var i = 0; i < qualities.length; i++) {
-          var dataUrl = canvas.toDataURL("image/jpeg", qualities[i]);
-          if (dataUrl.indexOf("data:image/jpeg;base64,") === 0 && dataUrl.length <= AVATAR_MAX_LENGTH) return resolve(dataUrl);
+        var qualities = [0.85, 0.75, 0.65, 0.55];
+        for (var n = 0; n < AVATAR_SIZES_PX.length; n++) {
+          var size = Math.min(AVATAR_SIZES_PX[n], side); // 元の画像より大きくはしない
+          canvas.width = size;
+          canvas.height = size;
+          var ctx = canvas.getContext("2d");
+          ctx.fillStyle = "#fff"; // 透明な部分がJPEGで黒くならないように
+          ctx.fillRect(0, 0, size, size);
+          ctx.imageSmoothingQuality = "high";
+          ctx.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, size, size);
+          for (var i = 0; i < qualities.length; i++) {
+            var dataUrl = canvas.toDataURL("image/jpeg", qualities[i]);
+            if (dataUrl.indexOf("data:image/jpeg;base64,") === 0 && dataUrl.length <= AVATAR_MAX_LENGTH) return resolve(dataUrl);
+          }
         }
         reject(new Error("画像が大きすぎます"));
       };
